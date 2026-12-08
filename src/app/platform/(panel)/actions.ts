@@ -102,3 +102,13 @@ export async function resetUserPasswordAction(tenantId: string, _prev: FormState
   await platformDb.auditLog.create({ data: { tenantId, actor: actor(admin.name), action: "password reset", entity: "user", entityId: user.id, details: user.name } });
   return { ok: `Password reset for ${user.name}.` };
 }
+
+// The sales demo: wipe the "demo" client and build it again with fresh
+// sample trading (about 20 seconds). Only ever touches the workspace "demo".
+export async function rebuildDemoAction(): Promise<FormState> {
+  const { admin } = await requirePlatformAdmin();
+  const { buildDemo } = await import("@/lib/demo");
+  const t = await buildDemo(() => {});
+  await platformDb.auditLog.create({ data: { tenantId: t.id, actor: `Platform: ${admin.name}`, action: "rebuilt", entity: "demo", entityId: t.id } });
+  redirect(`/platform/tenants/${t.id}`);
+}

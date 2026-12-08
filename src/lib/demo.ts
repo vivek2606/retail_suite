@@ -1,19 +1,19 @@
 import bcrypt from "bcryptjs";
-import { platformTx, tenantTx } from "../src/lib/db";
-import { createTenant } from "../src/lib/provision";
-import { finishTransfer, postCount, receiveGoods, recordCount, sendTransfer, startCount } from "../src/lib/inventory/stock";
-import { applyEvent, closeSession, sessionSummary } from "../src/lib/pos/server";
-import { formatReceiptNo, priceSale } from "../src/lib/pos/pricing";
-import { hashPin } from "../src/lib/pos/pin";
-import { fromKobo, toKobo } from "../src/lib/money";
-import type { SaleEvent } from "../src/lib/pos/events";
+import { platformTx, tenantTx } from "./db";
+import { createTenant } from "./provision";
+import { finishTransfer, postCount, receiveGoods, recordCount, sendTransfer, startCount } from "@/lib/inventory/stock";
+import { applyEvent, closeSession, sessionSummary } from "@/lib/pos/server";
+import { formatReceiptNo, priceSale } from "@/lib/pos/pricing";
+import { hashPin } from "@/lib/pos/pin";
+import { fromKobo, toKobo } from "@/lib/money";
+import type { SaleEvent } from "@/lib/pos/events";
 
 // The demo client: a small electronics and appliance chain in Lagos and
 // Abuja with three weeks of trading. Everything goes through the real
 // business logic (goods received, transfers, tills, day-end close), so
 // stock, serials, warranties and cash all add up.
 //
-//   npm run db:demo        rebuild the demo client from scratch
+//   npm run db:demo, or "Rebuild demo" in the control panel
 //
 // Sign in: workspace "demo", e.g. owner@demo.test / password123.
 
@@ -172,7 +172,7 @@ export async function buildDemo(log: (s: string) => void = console.log) {
       // The second Samsung delivery came in against a purchase order.
       if (round === 2 && si === 0) {
         const po = await tx(async (db) => {
-          const { nextDocNo } = await import("../src/lib/docno");
+          const { nextDocNo } = await import("@/lib/docno");
           return db.purchaseOrder.create({
             data: { tenantId: T, number: await nextDocNo(db, T, "purchaseOrder"), supplierId: s.id, branchId: branches.HQ, status: "ORDERED", createdBy: people.owner.name, lines: { create: lines.map((l) => ({ tenantId: T, itemId: l.itemId, qtyOrdered: l.qty, unitCost: fromKobo(l.unitCost) })) } },
           });
@@ -399,7 +399,7 @@ export async function buildDemo(log: (s: string) => void = console.log) {
     const units = await db.serialUnit.findMany({ where: { itemId: phone.row.id, branchId: branches.HQ, status: "IN_STOCK" }, take: 3 });
     const cable = items.find((i) => i.def.sku === "ORA-USBC")!;
     await sendTransfer(db, actor, { fromBranchId: branches.HQ, toBranchId: branches.ABJ, notes: "Waybill via GIG Logistics", lines: [{ itemId: phone.row.id, qty: units.length, serials: units.map((u) => u.serial) }, { itemId: cable.row.id, qty: Math.min(10, (await db.stockLevel.findUniqueOrThrow({ where: { itemId_branchId: { itemId: cable.row.id, branchId: branches.HQ } } })).qty), serials: [] }] });
-    const { nextDocNo } = await import("../src/lib/docno");
+    const { nextDocNo } = await import("@/lib/docno");
     const hisense = suppliers[2];
     await db.purchaseOrder.create({
       data: {

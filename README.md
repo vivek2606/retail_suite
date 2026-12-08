@@ -61,6 +61,14 @@ full history. All stock changes go through `src/lib/inventory/stock.ts`.
 | You, the provider | `/platform/login` | Control panel: clients, their modules, branding, status, password resets |
 | A client's staff | `/login` (workspace + email + password) | Their own business only, with the menus their modules and role allow |
 
+## Put it online
+
+See **DEPLOY.md** (Railway: app + database, about 15 minutes, no
+programming). `npm start` gets the database ready by itself before the app
+starts (`scripts/prepare-db.ts`: makes sure the app's database user can't
+bypass row-level security, then migrations, then the platform admin and
+the demo client if missing).
+
 ## Run it locally
 
 ```bash

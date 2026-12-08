@@ -4,6 +4,9 @@ import { requirePlatformAdmin } from "@/lib/session";
 import { MODULES } from "@/lib/modules";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { ModuleToggle, ResetPasswordForm, TenantForm } from "./forms";
+import { ActionForm } from "@/components/action-form";
+import { btnSecondary } from "@/components/ui";
+import { rebuildDemoAction } from "../../actions";
 
 export default async function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePlatformAdmin();
@@ -31,6 +34,15 @@ export default async function TenantPage({ params }: { params: Promise<{ id: str
         }
       />
       <div className="grid gap-6 p-6 lg:grid-cols-2">
+        {t.slug === "demo" && (
+          <Card className="p-5 lg:col-span-2">
+            <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-indigo-700">Sales demo</h2>
+            <p className="mb-3 text-sm text-slate-600">
+              Wipes this demo client and builds it again: 4 branches, 10 staff, 19 items and three weeks of trading up to yesterday. Do it before showing a prospect. Takes about 20 seconds.
+            </p>
+            <ActionForm action={rebuildDemoAction} submit="Rebuild demo" buttonClass={btnSecondary} confirm="Wipe the demo client and build it again?" />
+          </Card>
+        )}
         <Card className="p-5">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-indigo-700">Business and branding</h2>
           <TenantForm t={t} />

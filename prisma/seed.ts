@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { platformDb } from "../src/lib/db";
-import { buildDemo } from "./demo";
+import { buildDemo } from "../src/lib/demo";
 
 // Local / first setup: the platform admin and the demo client (with three
 // weeks of sample trading). SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD set the
