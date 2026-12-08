@@ -80,7 +80,16 @@ model Branch {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  users UserBranch[]
+  users          UserBranch[]
+  stock          StockLevel[]
+  serials        SerialUnit[]
+  purchaseOrders PurchaseOrder[]
+  receipts       GoodsReceipt[]
+  transfersOut   Transfer[]      @relation("TransferFrom")
+  transfersIn    Transfer[]      @relation("TransferTo")
+  stockCounts    StockCount[]
+  tills          Till[]
+  sales          Sale[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -185,4 +194,489 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([tenantId, createdAt])
+}
+
+// ======================================================================
+// Inventory module
+// ======================================================================
+//
+// Every table below carries tenantId and has row-level security (migration
+// *_inventory_pos). Stock is kept two ways that always agree:
+//   StockLevel  - how many of an item a branch has now
+//   StockMove   - every change, with why (receipt, sale, transfer...)
+// Serialised items (phones, TVs, fridges) also have one SerialUnit per
+// physical unit, so each unit can be traced from goods received to the
+// customer who bought it and its warranty.
+
+model Supplier {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  custom    Json     @default("{}")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  receipts       GoodsReceipt[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Item {
+  id             String   @id @default(cuid())
+  tenantId       String
+  sku            String // the client's own code, unique within the client
+  barcode        String?
+  name           String
+  brand          String?
+  category       String?
+  isSerialised   Boolean  @default(false) // every unit has its own serial / IMEI
+  warrantyMonths Int      @default(0)
+  sellPrice      Decimal  @db.Decimal(14, 2) // VAT inclusive or not, per settings
+  vatExempt      Boolean  @default(false)
+  // Weighted average cost across the business, updated on every receipt.
+  avgCost        Decimal  @default(0) @db.Decimal(14, 2)
+  reorderLevel   Int      @default(0)
+  custom         Json     @default("{}")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  stock   StockLevel[]
+  serials SerialUnit[]
+  moves   StockMove[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, barcode])
+  @@index([tenantId, name])
+}
+
+model StockLevel {
+  tenantId  String
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  qty       Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([itemId, branchId])
+  @@index([tenantId, branchId])
+}
+
+enum SerialStatus {
+  IN_STOCK
+  IN_TRANSIT
+  SOLD
+  MISSING // not found at a stock count, or written off
+}
+
+model SerialUnit {
+  id            String       @id @default(cuid())
+  tenantId      String
+  itemId        String
+  item          Item         @relation(fields: [itemId], references: [id])
+  serial        String
+  status        SerialStatus @default(IN_STOCK)
+  branchId      String? // where it is (or was last); null never once received
+  branch        Branch?      @relation(fields: [branchId], references: [id])
+  cost          Decimal      @db.Decimal(14, 2)
+  receiptId     String? // goods received it came in on
+  saleLineId    String?      @unique // the sale it went out on (latest)
+  warrantyStart DateTime?
+  warrantyEnd   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([tenantId, itemId, serial])
+  @@index([tenantId, serial])
+  @@index([tenantId, branchId, status])
+}
+
+enum StockMoveKind {
+  RECEIVE
+  SALE
+  RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUST
+  COUNT
+}
+
+model StockMove {
+  id        String        @id @default(cuid())
+  tenantId  String
+  itemId    String
+  item      Item          @relation(fields: [itemId], references: [id])
+  branchId  String
+  qty       Int // + in, - out
+  kind      StockMoveKind
+  unitCost  Decimal       @db.Decimal(14, 2)
+  serial    String?
+  refType   String? // "receipt", "sale", "transfer", "count", "adjustment"
+  refId     String?
+  refNo     String? // human number, e.g. GRN-00012
+  note      String?
+  userName  String
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, itemId, createdAt])
+  @@index([tenantId, branchId, createdAt])
+}
+
+// Running numbers per client: PO-00001, GRN-00001, TR-00001, CNT-00001.
+model DocCounter {
+  tenantId String
+  key      String
+  last     Int    @default(0)
+
+  @@id([tenantId, key])
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id         String              @id @default(cuid())
+  tenantId   String
+  number     String
+  supplierId String
+  supplier   Supplier            @relation(fields: [supplierId], references: [id])
+  branchId   String // deliver to
+  branch     Branch              @relation(fields: [branchId], references: [id])
+  status     PurchaseOrderStatus @default(DRAFT)
+  expectedOn DateTime?
+  notes      String?
+  createdBy  String
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  lines    PurchaseOrderLine[]
+  receipts GoodsReceipt[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+}
+
+model PurchaseOrderLine {
+  id          String        @id @default(cuid())
+  tenantId    String
+  orderId     String
+  order       PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId      String
+  qtyOrdered  Int
+  qtyReceived Int           @default(0)
+  unitCost    Decimal       @db.Decimal(14, 2)
+
+  @@index([tenantId, orderId])
+}
+
+model GoodsReceipt {
+  id              String         @id @default(cuid())
+  tenantId        String
+  number          String
+  supplierId      String
+  supplier        Supplier       @relation(fields: [supplierId], references: [id])
+  branchId        String
+  branch          Branch         @relation(fields: [branchId], references: [id])
+  orderId         String?
+  order           PurchaseOrder? @relation(fields: [orderId], references: [id])
+  supplierInvoice String?
+  notes           String?
+  total           Decimal        @db.Decimal(14, 2)
+  receivedBy      String
+  createdAt       DateTime       @default(now())
+
+  lines GoodsReceiptLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+}
+
+model GoodsReceiptLine {
+  id        String       @id @default(cuid())
+  tenantId  String
+  receiptId String
+  receipt   GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  itemId    String
+  qty       Int
+  unitCost  Decimal      @db.Decimal(14, 2)
+  serials   String[]
+
+  @@index([tenantId, receiptId])
+}
+
+enum TransferStatus {
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model Transfer {
+  id           String         @id @default(cuid())
+  tenantId     String
+  number       String
+  fromBranchId String
+  fromBranch   Branch         @relation("TransferFrom", fields: [fromBranchId], references: [id])
+  toBranchId   String
+  toBranch     Branch         @relation("TransferTo", fields: [toBranchId], references: [id])
+  status       TransferStatus @default(IN_TRANSIT)
+  notes        String?
+  sentBy       String
+  sentAt       DateTime       @default(now())
+  receivedBy   String?
+  receivedAt   DateTime?
+
+  lines TransferLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, sentAt])
+}
+
+model TransferLine {
+  id         String   @id @default(cuid())
+  tenantId   String
+  transferId String
+  transfer   Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  itemId     String
+  qty        Int
+  serials    String[]
+
+  @@index([tenantId, transferId])
+}
+
+enum StockCountStatus {
+  OPEN
+  POSTED
+  CANCELLED
+}
+
+model StockCount {
+  id        String           @id @default(cuid())
+  tenantId  String
+  number    String
+  branchId  String
+  branch    Branch           @relation(fields: [branchId], references: [id])
+  status    StockCountStatus @default(OPEN)
+  notes     String?
+  startedBy String
+  startedAt DateTime         @default(now())
+  postedBy  String?
+  postedAt  DateTime?
+
+  lines StockCountLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, startedAt])
+}
+
+model StockCountLine {
+  id             String     @id @default(cuid())
+  tenantId       String
+  countId        String
+  count          StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  itemId         String
+  expectedQty    Int // at the time the count was posted
+  countedQty     Int?
+  countedSerials String[]
+
+  @@unique([countId, itemId])
+  @@index([tenantId, countId])
+}
+
+// ======================================================================
+// POS billing module
+// ======================================================================
+//
+// A till works without internet. The browser keeps the price list and
+// its own sales (IndexedDB) and sends them up when the connection is back
+// (POST /api/pos/sync). Receipt numbers never clash: each till reserves
+// blocks of numbers while online and uses them offline.
+
+model Till {
+  id            String    @id @default(cuid())
+  tenantId      String
+  branchId      String
+  branch        Branch    @relation(fields: [branchId], references: [id])
+  code          String // printed on receipts, e.g. IKJ1
+  name          String
+  isActive      Boolean   @default(true)
+  // The one device (browser) using this till now.
+  deviceId      String?
+  deviceName    String?
+  boundAt       DateTime?
+  // Receipt numbers handed out to devices so far (blocks).
+  lastSeqIssued Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions TillSession[]
+  sales    Sale[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, branchId])
+}
+
+enum TillSessionStatus {
+  OPEN
+  CLOSED
+}
+
+// One opening of a till: float in, sales, then the day-end close.
+model TillSession {
+  id           String            @id // made by the till, so it can open offline
+  tenantId     String
+  tillId       String
+  till         Till              @relation(fields: [tillId], references: [id])
+  branchId     String
+  status       TillSessionStatus @default(OPEN)
+  openedById   String
+  openedByName String
+  openedAt     DateTime
+  openingFloat Decimal           @db.Decimal(14, 2)
+  closedById   String?
+  closedByName String?
+  closedAt     DateTime?
+  expectedCash Decimal?          @db.Decimal(14, 2)
+  countedCash  Decimal?          @db.Decimal(14, 2)
+  closeNotes   String?
+  // Summary at close (sales, refunds, by payment method...).
+  summary      Json?
+
+  sales Sale[]
+
+  @@index([tenantId, tillId, openedAt])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  custom    Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales Sale[]
+
+  @@unique([tenantId, phone])
+  @@index([tenantId, name])
+}
+
+enum SaleKind {
+  SALE
+  RETURN
+}
+
+model Sale {
+  id             String      @id // made by the till; sending it twice is harmless
+  tenantId       String
+  kind           SaleKind    @default(SALE)
+  receiptNo      String
+  tillId         String
+  till           Till        @relation(fields: [tillId], references: [id])
+  sessionId      String
+  session        TillSession @relation(fields: [sessionId], references: [id])
+  branchId       String
+  branch         Branch      @relation(fields: [branchId], references: [id])
+  cashierId      String
+  cashierName    String
+  customerId     String?
+  customer       Customer?   @relation(fields: [customerId], references: [id])
+  customerName   String?
+  customerPhone  String?
+  // For a return: the sale it reverses.
+  originalSaleId String?
+  originalSale   Sale?       @relation("SaleReturns", fields: [originalSaleId], references: [id])
+  returns        Sale[]      @relation("SaleReturns")
+  // Money, all positive; a return's total is the amount refunded.
+  subtotal       Decimal     @db.Decimal(14, 2) // before discount
+  discountTotal  Decimal     @db.Decimal(14, 2)
+  total          Decimal     @db.Decimal(14, 2)
+  vatTotal       Decimal     @db.Decimal(14, 2)
+  costTotal      Decimal     @db.Decimal(14, 2)
+  changeGiven    Decimal     @default(0) @db.Decimal(14, 2)
+  approvedById   String? // manager who allowed a discount above the limit
+  approvedByName String?
+  reason         String? // for returns
+  notes          String?
+  custom         Json        @default("{}")
+  // Things a manager should look at (stock went negative, serial sold twice...).
+  flags          String[]
+  soldAt         DateTime // the till's clock
+  syncedAt       DateTime    @default(now())
+
+  lines    SaleLine[]
+  payments Payment[]
+
+  @@unique([tenantId, receiptNo])
+  @@index([tenantId, soldAt])
+  @@index([tenantId, branchId, soldAt])
+  @@index([tenantId, sessionId])
+}
+
+model SaleLine {
+  id             String  @id @default(cuid())
+  tenantId       String
+  saleId         String
+  sale           Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  itemId         String
+  name           String
+  sku            String
+  serial         String?
+  qty            Int
+  unitPrice      Decimal @db.Decimal(14, 2)
+  discount       Decimal @db.Decimal(14, 2) // amount off this line
+  lineTotal      Decimal @db.Decimal(14, 2)
+  vatAmount      Decimal @db.Decimal(14, 2)
+  unitCost       Decimal @db.Decimal(14, 2)
+  warrantyMonths Int     @default(0)
+  // For a sale line: how many have come back. For a return line: the sale line it reverses.
+  returnedQty    Int     @default(0)
+  returnOfLineId String?
+
+  @@index([tenantId, saleId])
+  @@index([tenantId, serial])
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  tenantId  String
+  saleId    String
+  sale      Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(14, 2)
+  reference String?
+
+  @@index([tenantId, saleId])
+}
+
+// A manager's PIN for approving discounts at the till (also offline).
+model ApprovalPin {
+  userId    String   @id
+  tenantId  String
+  salt      String
+  hash      String // PBKDF2-SHA256, checked by the till itself
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
 }

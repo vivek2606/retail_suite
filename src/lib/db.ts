@@ -17,7 +17,14 @@ const base =
 if (process.env.NODE_ENV !== "production") globalForPrisma.prismaBase = base;
 
 // Tables whose rows belong to a client (they carry tenantId).
-const TENANT_MODELS = new Set(["TenantModule", "Branch", "Role", "User", "UserBranch", "CustomFieldDef", "AuditLog"]);
+const TENANT_MODELS = new Set([
+  "TenantModule", "Branch", "Role", "User", "UserBranch", "CustomFieldDef", "AuditLog",
+  // Inventory
+  "Supplier", "Item", "StockLevel", "SerialUnit", "StockMove", "DocCounter", "PurchaseOrder", "PurchaseOrderLine",
+  "GoodsReceipt", "GoodsReceiptLine", "Transfer", "TransferLine", "StockCount", "StockCountLine",
+  // POS
+  "Till", "TillSession", "Customer", "Sale", "SaleLine", "Payment", "ApprovalPin",
+]);
 
 const setTenant = (tenantId: string) => base.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, TRUE)`;
 const setBypass = () => base.$executeRaw`SELECT set_config('app.bypass_rls', 'on', TRUE)`;
