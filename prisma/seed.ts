@@ -1,9 +1,10 @@
 import bcrypt from "bcryptjs";
 import { platformDb } from "../src/lib/db";
-import { createTenant } from "../src/lib/provision";
+import { buildDemo } from "./demo";
 
-// Local / first setup: the platform admin and a demo client.
-// SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD set the admin's login.
+// Local / first setup: the platform admin and the demo client (with three
+// weeks of sample trading). SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD set the
+// admin's login. `npm run db:demo` rebuilds the demo client from scratch.
 async function main() {
   const email = (process.env.SEED_ADMIN_EMAIL ?? "admin@retailsuite.local").toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD ?? "change-me-now";
@@ -13,13 +14,9 @@ async function main() {
     update: {},
   });
   console.log(`Platform admin: ${email}`);
-  if (!(await platformDb.tenant.findUnique({ where: { slug: "demo" } }))) {
-    await createTenant(
-      { name: "Demo Electronics Ltd", slug: "demo", appName: "Demo Electronics", modules: ["pos", "inventory", "analytics"], ownerName: "Demo Owner", ownerEmail: "owner@demo.test", ownerPassword: "password123" },
-      "seed",
-    );
-    console.log("Demo client: workspace demo, owner@demo.test / password123");
-  }
+  const demo = await platformDb.tenant.findUnique({ where: { slug: "demo" } });
+  if (!demo || process.argv.includes("--demo")) await buildDemo();
+  else console.log("Demo client already there (npm run db:demo rebuilds it).");
 }
 
 main().then(

@@ -43,7 +43,7 @@ export const permissionsFor = (modules: Set<ModuleKey>) => PERMISSIONS.filter((p
 export const STARTER_ROLES: { name: string; isOwner?: boolean; permissions: string[] }[] = [
   { name: "Owner", isOwner: true, permissions: [] },
   { name: "Branch manager", permissions: ["pos.sell", "pos.discount", "pos.approveDiscount", "pos.return", "pos.closeTill", "pos.viewSales", "inventory.view", "inventory.receive", "inventory.transfer", "analytics.view"] },
-  { name: "Cashier", permissions: ["pos.sell"] },
+  { name: "Cashier", permissions: ["pos.sell", "pos.discount"] },
   { name: "Storekeeper", permissions: ["inventory.view", "inventory.receive", "inventory.transfer"] },
   { name: "Accountant", permissions: ["pos.viewSales", "accounting.view", "accounting.post", "analytics.view", "inventory.view", "inventory.viewCost"] },
 ];

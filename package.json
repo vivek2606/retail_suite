@@ -11,7 +11,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:demo": "tsx prisma/seed.ts --demo",
+    "test:till": "node e2e/till-offline.cjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.2",

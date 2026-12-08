@@ -306,8 +306,14 @@ export async function sessionSummary(tx: Tx, sessionId: string) {
   let salesCount = 0, returnsCount = 0, salesTotal = 0, refundsTotal = 0, discounts = 0, vat = 0, flagged = 0, change = 0;
   for (const s of sales) {
     const sign = s.kind === "SALE" ? 1 : -1;
-    if (s.kind === "SALE") (salesCount++, (salesTotal += toKobo(s.total)), (discounts += toKobo(s.discountTotal)));
-    else (returnsCount++, (refundsTotal += toKobo(s.total)));
+    if (s.kind === "SALE") {
+      salesCount++;
+      salesTotal += toKobo(s.total);
+      discounts += toKobo(s.discountTotal);
+    } else {
+      returnsCount++;
+      refundsTotal += toKobo(s.total);
+    }
     vat += sign * toKobo(s.vatTotal);
     change += toKobo(s.changeGiven);
     if (s.flags.length) flagged++;

@@ -25,8 +25,8 @@ export type ModuleDef = {
 
 export const MODULES: ModuleDef[] = [
   { key: "core", name: "Core", description: "Branches, users and roles, settings, custom fields, audit log", requires: [], available: true },
-  { key: "pos", name: "POS billing", description: "Tills with offline billing, receipts, payments, returns", requires: ["core", "inventory"], available: false },
-  { key: "inventory", name: "Inventory", description: "Items, serial numbers, purchases, transfers, stock counts", requires: ["core"], available: false },
+  { key: "pos", name: "POS billing", description: "Tills with offline billing, receipts, payments, returns", requires: ["core", "inventory"], available: true },
+  { key: "inventory", name: "Inventory", description: "Items, serial numbers, purchases, transfers, stock counts", requires: ["core"], available: true },
   { key: "analytics", name: "Sales analysis", description: "Dashboards and report builder", requires: ["core", "pos"], available: false },
   { key: "accounting", name: "Accounting", description: "Ledger, suppliers and customers, VAT, profit and loss per branch", requires: ["core"], available: false },
   { key: "payroll", name: "Payroll & HR", description: "Attendance, Nigerian deductions, payslips", requires: ["core"], available: false },

@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { History, Home, ListPlus, LogOut, Menu, Settings, ShieldCheck, Store, Users, X } from "lucide-react";
+import { ArrowLeftRight, Building2, ClipboardCheck, ClipboardList, FileText, History, Home, KeyRound, ListPlus, LogOut, Menu, MonitorSmartphone, Package, PackagePlus, Receipt, ScanBarcode, Settings, ShieldCheck, ShoppingCart, Store, UserRound, Users, X } from "lucide-react";
 import type { NavGroup } from "@/lib/nav";
 
-const ICONS = { Home, Store, Users, ShieldCheck, ListPlus, Settings, History };
+const ICONS = { Home, Store, Users, ShieldCheck, ListPlus, Settings, History, ShoppingCart, Receipt, FileText, UserRound, MonitorSmartphone, KeyRound, Package, ScanBarcode, PackagePlus, ClipboardList, ArrowLeftRight, ClipboardCheck, Building2 };
 
 export function Sidebar({ appName, logoUrl, groups, userName, roleName, signOut }: { appName: string; logoUrl: string | null; groups: NavGroup[]; userName: string; roleName: string; signOut: () => Promise<void> }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const active = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+  const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
+  const best = hrefs.filter((h) => path === h || path.startsWith(`${h}/`)).sort((a, b) => b.length - a.length)[0];
+  const active = (href: string) => href === best;
   const nav = (
     <nav className="flex-1 space-y-5 overflow-y-auto p-3">
       {groups.map((g) => (
