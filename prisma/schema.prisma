@@ -1,0 +1,188 @@
+// Retail Suite - one platform, many client businesses ("tenants").
+//
+// Every table that holds a client's data carries tenantId. The app reaches
+// those tables only through a tenant-scoped client (src/lib/db.ts), and the
+// database refuses rows of another tenant on its own (row-level security,
+// prisma/migrations/*_rls).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Platform (the provider - you) ----------
+
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Tenant {
+  id           String       @id @default(cuid())
+  name         String // legal / trading name
+  slug         String       @unique // used in sign-in, e.g. "kingsway"
+  appName      String // white-label name shown in the app
+  primaryColor String       @default("#4f46e5")
+  logoUrl      String?
+  status       TenantStatus @default(ACTIVE)
+  plan         String? // free text label, e.g. "Growth"
+  // Client-wide settings (currency, VAT %, receipt footer...), see src/lib/settings.ts.
+  settings     Json         @default("{}")
+  notes        String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  modules      TenantModule[]
+  branches     Branch[]
+  roles        Role[]
+  users        User[]
+  customFields CustomFieldDef[]
+  auditLogs    AuditLog[]
+}
+
+// Which modules a client has (src/lib/modules.ts lists them).
+model TenantModule {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  module    String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, module])
+}
+
+// ---------- A client's own data ----------
+
+model Branch {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code        String // short code, e.g. "IKJ"
+  name        String
+  address     String?
+  phone       String?
+  isWarehouse Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users UserBranch[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+// A set of permissions (src/lib/permissions.ts); "Owner" holds all.
+model Role {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  permissions String[]
+  isOwner     Boolean  @default(false) // every permission, can't be edited away
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email        String // unique within the client
+  name         String
+  phone        String?
+  passwordHash String
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  // No branches = every branch.
+  allBranches  Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branches UserBranch[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model UserBranch {
+  tenantId String
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([tenantId])
+}
+
+enum CustomFieldEntity {
+  ITEM
+  CUSTOMER
+  SALE
+  EMPLOYEE
+  SUPPLIER
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  YESNO
+  CHOICE
+}
+
+// A client's own extra fields on items, customers, sales... - configured,
+// not coded. Values live in each record's `custom` JSON (by key).
+model CustomFieldDef {
+  id        String            @id @default(cuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity    CustomFieldEntity
+  key       String
+  label     String
+  type      CustomFieldType
+  options   String[] // for CHOICE
+  required  Boolean           @default(false)
+  sortOrder Int               @default(0)
+  isActive  Boolean           @default(true)
+  createdAt DateTime          @default(now())
+
+  @@unique([tenantId, entity, key])
+  @@index([tenantId])
+}
+
+// Who did what, per client (and the platform's own actions on a client).
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor     String // user name or "Platform: <admin>"
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
