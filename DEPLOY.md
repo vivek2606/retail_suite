@@ -28,38 +28,44 @@ railway.com/pricing).
 ## 3. Set the app's variables
 
 Open the **app** service (not Postgres) → **Variables → Raw editor**, paste
-this, and change the three values marked `CHANGE`:
+this, change the values marked `CHANGE`, save, and **apply / deploy** the
+change (Railway holds variable changes until you do):
 
 ```
-ADMIN_DATABASE_URL=${{Postgres.DATABASE_URL}}
-DATABASE_URL=postgresql://retail_app:CHANGE-long-random-password@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
-AUTH_SECRET=CHANGE-another-long-random-string
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+AUTH_SECRET=CHANGE-32-or-more-random-letters-and-digits
 AUTH_TRUST_HOST=true
 SEED_ADMIN_EMAIL=you@yourcompany.com
 SEED_ADMIN_PASSWORD=CHANGE-your-control-panel-password
 ```
 
-- The database password: 20+ letters and digits only (no `@ : / ? #`),
-  e.g. from a password manager. You never type it anywhere else.
-- `AUTH_SECRET`: any 32+ random characters (it signs logins).
-- If Railway shows the Postgres variables under other names, open the
-  Postgres service → Variables and use its names for host, port and
-  database.
+- `Postgres` is the name of the database service. If yours is called
+  something else (look at its box in the project), use that exact name.
+- `AUTH_SECRET` signs logins and also sets the app's own database password,
+  so don't change it later.
 
-Why two database addresses: the database Railway creates logs in as an
-all-powerful user, which would switch off the rule that keeps clients'
-data apart. On every start the app uses that login only to create its own
-ordinary user (`retail_app`), and refuses to start if its own login could
-see every client's data.
+Why: the database Railway creates logs in as an all-powerful user, which
+would switch off the rule that keeps clients' data apart. On every start
+the app uses that login only to create its own ordinary user
+(`retail_app`), and refuses to start if its own login could see every
+client's data.
+
+The first line of every start's log lists which of these settings the app
+received (names only, never values), e.g.
+`start: settings received: DATABASE_URL=yes, AUTH_SECRET=yes, ...`. A `no`
+there means the variable isn't reaching the app service.
 
 ## 4. Deploy and get the address
 
 1. **Deploy** (or it starts by itself). The first start takes a minute or
    two: it creates the tables, your control-panel login and the demo
    client with three weeks of sample trading. In **Deployments → logs**
-   you should see `row-level security applies`, `Demo: ready` and `Ready`.
+   you should see `row-level security applies`, `Demo: ready`,
+   `starting the app on port …` and `Ready`.
 2. App service → **Settings → Networking → Generate Domain**. You get an
-   address like `retail-suite-production.up.railway.app`.
+   address like `retail-suite-production.up.railway.app`. If it asks for a
+   port, give the one in the log line `starting the app on port …`
+   (Railway usually picks it for you).
 
 ## 5. Try it
 

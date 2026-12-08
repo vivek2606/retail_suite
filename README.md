@@ -64,10 +64,11 @@ full history. All stock changes go through `src/lib/inventory/stock.ts`.
 ## Put it online
 
 See **DEPLOY.md** (Railway: app + database, about 15 minutes, no
-programming). `npm start` gets the database ready by itself before the app
-starts (`scripts/prepare-db.ts`: makes sure the app's database user can't
-bypass row-level security, then migrations, then the platform admin and
-the demo client if missing).
+programming). `npm start` (`scripts/start.ts`) gets the database ready by itself before
+the app starts: it needs only the host's `DATABASE_URL` and `AUTH_SECRET`,
+creates the app's own database user that can't bypass row-level security,
+runs migrations, then adds the platform admin and the demo client if
+missing.
 
 ## Run it locally
 
