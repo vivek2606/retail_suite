@@ -30,22 +30,26 @@ export type TenantContext = {
   permissions: Set<string>;
   can: (permission: string) => boolean;
   has: (module: ModuleKey) => boolean;
+  inBranch: (branchId: string) => boolean;
 };
 
-export const requireTenantUser = cache(async (): Promise<TenantContext> => {
+// The signed-in client user, or null (for route handlers, which answer
+// 401 instead of redirecting).
+export const getTenantUser = cache(async (): Promise<TenantContext | null> => {
   const s = (await auth()) as RawSession;
-  if (s?.kind !== "tenant" || !s.uid || !s.tenantId) redirect("/login");
+  if (s?.kind !== "tenant" || !s.uid || !s.tenantId) return null;
   const db = tenantDb(s.tenantId);
   const [tenant, user, mods] = await Promise.all([
     db.tenant.findUnique({ where: { id: s.tenantId } }),
     db.user.findUnique({ where: { id: s.uid }, include: { role: true, branches: { select: { branchId: true } } } }),
     db.tenantModule.findMany({ where: { enabled: true }, select: { module: true } }),
   ]);
-  if (!tenant || tenant.status !== "ACTIVE" || !user || !user.isActive) redirect("/login?ended=1");
+  if (!tenant || tenant.status !== "ACTIVE" || !user || !user.isActive) return null;
   const modules = new Set<ModuleKey>(["core", ...mods.map((m) => m.module).filter(isModuleKey)]);
   // A role's permissions count only for modules the client has.
   const allowed = new Set(PERMISSIONS.filter((p) => modules.has(p.module)).map((p) => p.key));
   const permissions = new Set(user.role.isOwner ? allowed : user.role.permissions.filter((p) => allowed.has(p)));
+  const branchIds = user.branches.map((b) => b.branchId);
   return {
     db,
     tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, appName: tenant.appName, primaryColor: tenant.primaryColor, logoUrl: tenant.logoUrl },
@@ -57,14 +61,24 @@ export const requireTenantUser = cache(async (): Promise<TenantContext> => {
       roleName: user.role.name,
       isOwner: user.role.isOwner,
       allBranches: user.allBranches,
-      branchIds: user.branches.map((b) => b.branchId),
+      branchIds,
     },
     modules,
     permissions,
     can: (p) => permissions.has(p),
     has: (m) => modules.has(m),
+    inBranch: (id) => user.allBranches || branchIds.includes(id),
   };
 });
+
+export const requireTenantUser = cache(async (): Promise<TenantContext> => {
+  const ctx = await getTenantUser();
+  if (!ctx) redirect((await auth()) ? "/login?ended=1" : "/login");
+  return ctx;
+});
+
+// Branches the user works in (all, or the ones on their profile).
+export const branchFilter = (ctx: TenantContext) => (ctx.user.allBranches ? {} : { id: { in: ctx.user.branchIds } });
 
 // A page or action that needs a permission (and so its module).
 export async function requirePermission(permission: string): Promise<TenantContext> {
