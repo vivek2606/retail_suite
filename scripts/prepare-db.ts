@@ -1,3 +1,4 @@
+import "dotenv/config"; // a local .env; on a host the variables are already set
 import { PrismaClient } from "@prisma/client";
 
 // Runs before the server starts (npm run start:prod).

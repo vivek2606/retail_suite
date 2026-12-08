@@ -1,3 +1,4 @@
+import "dotenv/config"; // a local .env; on a host the variables are already set
 import bcrypt from "bcryptjs";
 import { platformDb } from "../src/lib/db";
 import { buildDemo } from "../src/lib/demo";
