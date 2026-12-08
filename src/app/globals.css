@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+:root {
+  --brand: #4f46e5;
+}
+
+body {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
